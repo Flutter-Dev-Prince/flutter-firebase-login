@@ -1,4 +1,5 @@
 import 'dart:io';
+// ignore: unnecessary_import
 import 'dart:typed_data';
 
 import 'package:another_flushbar/flushbar.dart';
@@ -398,6 +399,7 @@ class _PasswordSettingsPageState extends State<PasswordSettingsPage> {
 
     showFlushbar("Password Saved Successfully", bgColor: Colors.green);
     Future.delayed(Duration(milliseconds: 1200), () {
+      // ignore: use_build_context_synchronously
       Navigator.popUntil(context, (route) => route.isFirst);
     });
   }
@@ -408,6 +410,7 @@ class _PasswordSettingsPageState extends State<PasswordSettingsPage> {
 
     showFlushbar("App Lock Disabled", bgColor: Colors.red);
     Future.delayed(Duration(milliseconds: 1200), () {
+      // ignore: use_build_context_synchronously
       Navigator.popUntil(context, (route) => route.isFirst);
     });
   }

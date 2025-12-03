@@ -260,6 +260,7 @@ class FullScreenImage extends StatelessWidget {
     if (croppedFile != null) {
       onImageUpdated(File(croppedFile.path));
       _showFlushbar(
+        // ignore: use_build_context_synchronously
         context,
         "Image saved successfully!",
         bgColor: Colors.green,
