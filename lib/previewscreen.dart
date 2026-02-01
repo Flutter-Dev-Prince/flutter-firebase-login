@@ -104,8 +104,11 @@ class _PreviewScreenState extends State<PreviewScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text("Captured Images"),
-        backgroundColor: Colors.blue,
+       backgroundColor: Colors.blue,
+        title: Text(
+          "Captured Images",
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
+        ),
       ),
       body: GridView.builder(
         padding: EdgeInsets.all(10),
@@ -117,6 +120,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
         ),
         itemBuilder: (context, index) {
           bool isSelected = selectedIndexes.contains(index);
+          File imageFile = widget.images[index];
 
           return GestureDetector(
             onLongPress: () => toggleSelection(index),
@@ -128,7 +132,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
                   context,
                   MaterialPageRoute(
                     builder: (_) => FullScreenImage(
-                      image: widget.images[index],
+                      image: imageFile,
                       onImageUpdated: (newImg) {
                         setState(() {
                           widget.images[index] = newImg;
@@ -142,26 +146,14 @@ class _PreviewScreenState extends State<PreviewScreen> {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: FutureBuilder<ImageProvider>(
-                    future: getThumbnail(widget.images[index]),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.done &&
-                          snapshot.hasData) {
-                        return ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.file(
-                            widget.images[index],
-                            fit: BoxFit.cover,
-                            cacheWidth: 200,
-                            cacheHeight: 200,
-                          ),
-                        );
-                      }
-                      return Container(
-                        color: Colors.grey[300],
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    },
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(
+                      imageFile,
+                      fit: BoxFit.cover,
+                      width: double.infinity,
+                      height: double.infinity,
+                    ),
                   ),
                 ),
                 if (isSelected)

@@ -21,7 +21,6 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool pdfNotification = true;
   bool saveToPhoneStorage = true;
-  bool cameraAllowed = false;
 
   String selectedTheme = "system";
   String selectedPageSize = "A4";
@@ -38,7 +37,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     saveToPhoneStorage = prefs.getBool("save_to_phone") ?? true;
     selectedTheme = prefs.getString("theme") ?? "system";
     selectedPageSize = prefs.getString("page_size") ?? "A4";
-    cameraAllowed = prefs.getBool("camera_allowed") ?? false;
 
     setState(() {});
   }
@@ -136,9 +134,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       appBar: AppBar(
         iconTheme: IconThemeData(color: Colors.white),
         backgroundColor: Colors.blue,
-        title: const Text(
+        title: Text(
           "Settings",
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
         ),
       ),
       body: ListView(
@@ -182,19 +180,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               prefs.setBool("save_to_phone", val);
             },
           ),
-          SwitchListTile(
-            title: const Text("Camera Permission"),
-            subtitle: const Text("Required for taking pictures."),
-            secondary: const Icon(Icons.camera_alt_outlined),
-            value: cameraAllowed,
-            onChanged: (val) async {
-              setState(() => cameraAllowed = val);
-
-              final prefs = await SharedPreferences.getInstance();
-              prefs.setBool("camera_allowed", val);
-            },
-          ),
-
           sectionHeader("App Info"),
 
           settingsTile(
@@ -264,7 +249,7 @@ class SaveLocationPage extends StatefulWidget {
 }
 
 class _SaveLocationPageState extends State<SaveLocationPage> {
-  String selectedFolder = "/Documents/PDF Generator/";
+  String selectedFolder = "/storage/emulated/0/Documents";
 
   @override
   void initState() {

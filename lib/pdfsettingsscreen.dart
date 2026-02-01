@@ -37,7 +37,7 @@ class _PdfSettingsScreenState extends State<PdfSettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.blue,
+       backgroundColor: Colors.blue,
         title: Text(
           "PDF Settings",
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 25),

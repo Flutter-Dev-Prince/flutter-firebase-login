@@ -172,9 +172,9 @@ class _ImageCompressorState extends State<ImageCompressor> {
       appBar: AppBar(
         backgroundColor: Colors.blue,
         iconTheme: IconThemeData(color: Colors.white),
-        title: const Text(
+       title: Text(
           "Image Compressor",
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
         ),
         actions: [
           IconButton(icon: const Icon(Icons.photo), onPressed: pickImage),

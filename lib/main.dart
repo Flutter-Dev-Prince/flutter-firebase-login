@@ -9,6 +9,7 @@ import 'package:open_file/open_file.dart';
 import 'package:pdf_generator/applockscreen.dart';
 import 'package:pdf_generator/drawer.dart';
 import 'package:pdf_generator/settings.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:file_picker/file_picker.dart';
@@ -80,50 +81,109 @@ class _MyHomePageState extends State<MyHomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      requestNotificationPermissionOnce();
+    });
     loadRecentPdfs();
   }
 
   Future<void> checkCameraPermissionBeforeOpen() async {
-    final prefs = await SharedPreferences.getInstance();
-    bool allowed = prefs.getBool("camera_allowed") ?? false;
+    PermissionStatus status = await Permission.camera.status;
 
-    if (!allowed) {
+    if (status.isGranted) {
+      pickFromCamera();
+      return;
+    }
+
+    status = await Permission.camera.request();
+
+    if (status.isGranted) {
+      pickFromCamera();
+    } else if (status.isDenied) {
       showDialog(
         // ignore: use_build_context_synchronously
         context: context,
         builder: (_) => AlertDialog(
           backgroundColor: Colors.white,
-          title: const Text(
-            "Camera Permission Required",
-            style: TextStyle(fontWeight: FontWeight.w600),
-          ),
+          title: const Text("Camera Permission Required"),
           content: const Text(
-            "Please enable camera permission from settings to use Image to PDF feature.",
+            "Please allow camera permission to capture images.",
           ),
           actions: [
             TextButton(
-              child: const Text("Cancel", style: TextStyle(color: Colors.blue)),
               onPressed: () => Navigator.pop(context),
+              child: const Text("Cancel"),
             ),
             TextButton(
-              child: const Text(
-                "Go to Settings",
-                style: TextStyle(color: Colors.blue),
-              ),
               onPressed: () {
                 Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                );
+                openAppSettings();
               },
+              child: const Text("Open Settings"),
             ),
           ],
         ),
       );
-    } else {
-      pickFromCamera();
+    } else if (status.isPermanentlyDenied) {
+      openAppSettings();
     }
+  }
+
+  Future<void> checkGalleryPermissionBeforeOpen() async {
+    PermissionStatus status;
+
+    if (Platform.isAndroid) {
+      status = await Permission.photos.request();
+    } else {
+      status = await Permission.storage.request();
+    }
+
+    if (status.isGranted) {
+      pickFromGallery();
+    } else if (status.isDenied) {
+      showDialog(
+        // ignore: use_build_context_synchronously
+        context: context,
+        builder: (_) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Text("Gallery Permission Required"),
+          content: const Text(
+            "Please allow gallery permission to select images.",
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Cancel"),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                openAppSettings();
+              },
+              child: const Text("Open Settings"),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  Future<void> requestNotificationPermissionOnce() async {
+    if (!Platform.isAndroid) return;
+
+    final prefs = await SharedPreferences.getInstance();
+
+    // already pooch chuke ho? to dobara mat poochna
+    bool alreadyAsked = prefs.getBool("notif_permission_asked") ?? false;
+    if (alreadyAsked) return;
+
+    final status = await Permission.notification.status;
+
+    if (!status.isGranted) {
+      await Permission.notification.request();
+    }
+
+    await prefs.setBool("notif_permission_asked", true);
   }
 
   Future<void> showPdfCompletedNotification(String pdfName) async {
@@ -200,15 +260,22 @@ class _MyHomePageState extends State<MyHomePage> {
     setState(() {});
   }
 
-  Future<void> pickFromCamera() async {
-    final XFile? photo = await picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 50,
-      maxWidth: 1080,
-      maxHeight: 1080,
-    );
+  bool _isPickingImage = false; // class ke andar declare karna
 
-    if (photo != null) {
+  Future<void> pickFromCamera() async {
+    if (_isPickingImage) return; // agar already open hai, exit
+    _isPickingImage = true; // lock
+
+    try {
+      final XFile? photo = await picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 50,
+        maxWidth: 1080,
+        maxHeight: 1080,
+      );
+
+      if (photo == null) return; // user ne cancel kar diya
+
       final croppedFile = await ImageCropper().cropImage(
         sourcePath: photo.path,
         uiSettings: [
@@ -230,8 +297,8 @@ class _MyHomePageState extends State<MyHomePage> {
         capturedImages.add(imageFile);
       });
 
+      // PDF preview screen
       final result = await Navigator.push(
-        // ignore: use_build_context_synchronously
         context,
         MaterialPageRoute(
           builder: (context) => PreviewScreen(images: capturedImages),
@@ -240,8 +307,12 @@ class _MyHomePageState extends State<MyHomePage> {
 
       if (result != null && result is Map<String, dynamic>) {
         await savePdfInfo(result["name"], result["path"]);
-        setState(() {});
+        setState(() {}); // UI update
       }
+    } catch (e) {
+      debugPrint("Camera error: $e"); // debugging ke liye
+    } finally {
+      _isPickingImage = false; // unlock
     }
   }
 
@@ -261,21 +332,26 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 
   Future<void> pickFromGallery() async {
-    final List<XFile> photos = await picker.pickMultiImage(
-      imageQuality: 50,
-      maxWidth: 1080,
-      maxHeight: 1080,
-    );
+    if (_isPickingImage) return; 
+    _isPickingImage = true;
 
-    if (photos.isNotEmpty) {
+    try {
+      final List<XFile>? photos = await picker.pickMultiImage(
+        imageQuality: 50,
+        maxWidth: 1080,
+        maxHeight: 1080,
+      );
+
+      if (photos == null || photos.isEmpty) return; // user ne cancel kar diya
+
       List<File> imageFiles = photos.map((e) => File(e.path)).toList();
 
       setState(() {
         capturedImages.addAll(imageFiles);
       });
 
+      // PDF preview screen
       final result = await Navigator.push(
-        // ignore: use_build_context_synchronously
         context,
         MaterialPageRoute(
           builder: (context) => PreviewScreen(images: imageFiles),
@@ -284,8 +360,12 @@ class _MyHomePageState extends State<MyHomePage> {
 
       if (result != null && result is Map<String, dynamic>) {
         await savePdfInfo(result["name"], result["path"]);
-        setState(() {});
+        setState(() {}); // UI update
       }
+    } catch (e) {
+      debugPrint("Gallery error: $e"); // debugging ke liye
+    } finally {
+      _isPickingImage = false; // unlock
     }
   }
 
@@ -405,7 +485,7 @@ class _MyHomePageState extends State<MyHomePage> {
       backgroundColor: Colors.white,
       drawer: DrawerMenu(),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Colors.blue,
         leading: isSelectionMode
             ? IconButton(
                 icon: Icon(Icons.close),
@@ -430,7 +510,7 @@ class _MyHomePageState extends State<MyHomePage> {
               'assets/images/pdf_generator-removebg-preview.png',
               cacheWidth: 30,
               cacheHeight: 30,
-              color: Colors.blue,
+              color: Colors.white,
             ),
             Text(
               'Pdf Generator',
@@ -462,7 +542,7 @@ class _MyHomePageState extends State<MyHomePage> {
               secondIcon: Icons.photo_rounded,
               secondText1: "Gallery",
               secondText2: "to PDF",
-              secondTap: pickFromGallery,
+              secondTap: checkGalleryPermissionBeforeOpen,
             ),
             buildRow(
               firstIcon: Icons.text_snippet_rounded,

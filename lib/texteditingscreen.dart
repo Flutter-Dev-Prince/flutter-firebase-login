@@ -30,7 +30,13 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(backgroundColor: Colors.white, title: Text("Text Editor")),
+      appBar: AppBar(
+        backgroundColor: Colors.blue,
+        title: Text(
+          "Text Editor",
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
+        ),
+      ),
       body: Column(
         children: [
           Container(

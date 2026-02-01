@@ -13,6 +13,7 @@ import 'package:pdf_generator/pdfsplitscreen.dart';
 import 'package:pdf_generator/previewscreen.dart';
 import 'package:pdf_generator/privacypolicyscreen.dart';
 import 'package:pdf_generator/texteditingscreen.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
@@ -43,15 +44,22 @@ class _DrawerMenuState extends State<DrawerMenu> {
     setState(() {});
   }
 
-  Future<void> pickFromCamera() async {
-    final XFile? photo = await picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 50,
-      maxWidth: 1080,
-      maxHeight: 1080,
-    );
+  bool _isPickingImage = false;
 
-    if (photo != null) {
+  Future<void> pickFromCamera() async {
+    if (_isPickingImage) return; // agar already open hai, exit
+    _isPickingImage = true; // lock
+
+    try {
+      final XFile? photo = await picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 50,
+        maxWidth: 1080,
+        maxHeight: 1080,
+      );
+
+      if (photo == null) return; // user ne cancel kar diya
+
       final croppedFile = await ImageCropper().cropImage(
         sourcePath: photo.path,
         uiSettings: [
@@ -73,45 +81,140 @@ class _DrawerMenuState extends State<DrawerMenu> {
         capturedImages.add(imageFile);
       });
 
+      // PDF preview screen
       final result = await Navigator.push(
-        // ignore: use_build_context_synchronously
         context,
         MaterialPageRoute(
           builder: (context) => PreviewScreen(images: capturedImages),
         ),
       );
 
-      if (result != null && result is Map<String, String>) {
-        savePdfInfo(result["name"]!, result["path"]!);
+      if (result != null && result is Map<String, dynamic>) {
+        await savePdfInfo(result["name"], result["path"]);
+        setState(() {}); // UI update
       }
+    } catch (e) {
+      debugPrint("Camera error: $e"); // debugging ke liye
+    } finally {
+      _isPickingImage = false; // unlock
+    }
+  }
+
+  Future<void> checkGalleryPermissionBeforeOpen() async {
+    PermissionStatus status;
+
+    if (Platform.isAndroid) {
+      status = await Permission.photos.request();
+    } else {
+      status = await Permission.storage.request();
+    }
+
+    if (status.isGranted) {
+      pickFromGallery();
+    } else if (status.isDenied) {
+      showDialog(
+        // ignore: use_build_context_synchronously
+        context: context,
+        builder: (_) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Text("Gallery Permission Required"),
+          content: const Text(
+            "Please allow gallery permission to select images.",
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Cancel"),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                openAppSettings();
+              },
+              child: const Text("Open Settings"),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  Future<void> checkCameraPermissionBeforeOpen() async {
+    PermissionStatus status = await Permission.camera.status;
+
+    if (status.isGranted) {
+      pickFromCamera();
+      return;
+    }
+
+    status = await Permission.camera.request();
+
+    if (status.isGranted) {
+      pickFromCamera();
+    } else if (status.isDenied) {
+      showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Text("Camera Permission Required"),
+          content: const Text(
+            "Please allow camera permission to capture images.",
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Cancel"),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                openAppSettings();
+              },
+              child: const Text("Open Settings"),
+            ),
+          ],
+        ),
+      );
+    } else if (status.isPermanentlyDenied) {
+      openAppSettings();
     }
   }
 
   Future<void> pickFromGallery() async {
-    final List<XFile> photos = await picker.pickMultiImage(
-      imageQuality: 50,
-      maxWidth: 1080,
-      maxHeight: 1080,
-    );
+    if (_isPickingImage) return; // agar already picker open hai, exit
+    _isPickingImage = true; // lock
 
-    if (photos.isNotEmpty) {
+    try {
+      final List<XFile>? photos = await picker.pickMultiImage(
+        imageQuality: 50,
+        maxWidth: 1080,
+        maxHeight: 1080,
+      );
+
+      if (photos == null || photos.isEmpty) return; // user ne cancel kar diya
+
       List<File> imageFiles = photos.map((e) => File(e.path)).toList();
 
       setState(() {
         capturedImages.addAll(imageFiles);
       });
 
+      // PDF preview screen
       final result = await Navigator.push(
-        // ignore: use_build_context_synchronously
         context,
         MaterialPageRoute(
           builder: (context) => PreviewScreen(images: imageFiles),
         ),
       );
 
-      if (result != null && result is Map<String, String>) {
-        savePdfInfo(result["name"]!, result["path"]!);
+      if (result != null && result is Map<String, dynamic>) {
+        await savePdfInfo(result["name"], result["path"]);
+        setState(() {}); // UI update
       }
+    } catch (e) {
+      debugPrint("Gallery error: $e"); // debugging ke liye
+    } finally {
+      _isPickingImage = false; // unlock
     }
   }
 
@@ -241,7 +344,7 @@ class _DrawerMenuState extends State<DrawerMenu> {
                       "Image to Pdf",
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    onTap: () => pickFromCamera(),
+                    onTap: () => checkCameraPermissionBeforeOpen(),
                   ),
                   ListTile(
                     leading: Icon(Icons.image, fontWeight: FontWeight.bold),
@@ -249,7 +352,7 @@ class _DrawerMenuState extends State<DrawerMenu> {
                       "Gallery to Pdf",
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    onTap: () => pickFromGallery(),
+                    onTap: () => checkGalleryPermissionBeforeOpen(),
                   ),
                   ListTile(
                     leading: Icon(

@@ -9,10 +9,10 @@ class PrivacyPolicyPage extends StatelessWidget {
       backgroundColor: Colors.white,
       appBar: AppBar(
         iconTheme: IconThemeData(color: Colors.white),
-        backgroundColor: Colors.blue,
-        title: const Text(
+       backgroundColor: Colors.blue,
+        title: Text(
           "Privacy Policy",
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
         ),
         centerTitle: true,
       ),

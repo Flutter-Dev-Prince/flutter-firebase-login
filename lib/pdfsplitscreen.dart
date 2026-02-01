@@ -108,79 +108,75 @@ class _PdfSplitScreenState extends State<PdfSplitScreen> {
       setState(() => loading = false);
     }
   }
-  void _showFlushbar(String message, {Color bgColor = Colors.red}) {
-  Flushbar(
-    message: message,
-    duration: const Duration(seconds: 3),
-    flushbarPosition: FlushbarPosition.TOP,
-    backgroundColor: bgColor,
-    margin: const EdgeInsets.all(8),
-    borderRadius: BorderRadius.circular(12),
-    icon: Icon(
-      bgColor == Colors.green ? Icons.check_circle : Icons.error,
-      color: Colors.white,
-    ),
-  ).show(context);
-}
 
+  void _showFlushbar(String message, {Color bgColor = Colors.red}) {
+    Flushbar(
+      message: message,
+      duration: const Duration(seconds: 3),
+      flushbarPosition: FlushbarPosition.TOP,
+      backgroundColor: bgColor,
+      margin: const EdgeInsets.all(8),
+      borderRadius: BorderRadius.circular(12),
+      icon: Icon(
+        bgColor == Colors.green ? Icons.check_circle : Icons.error,
+        color: Colors.white,
+      ),
+    ).show(context);
+  }
 
   Future<void> splitPdf() async {
-  if (pdfPath == null || selectedPages.isEmpty) return;
+    if (pdfPath == null || selectedPages.isEmpty) return;
 
-  final pdf = pw.Document();
+    final pdf = pw.Document();
 
-  for (int i = 0; i < pageImages.length; i++) {
-    if (selectedPages.contains(i + 1)) {
-      final img = pageImages[i];
-      if (img != null) {
-        pdf.addPage(
-          pw.Page(
-            build: (context) =>
-                pw.Center(child: pw.Image(pw.MemoryImage(img.bytes))),
-          ),
-        );
+    for (int i = 0; i < pageImages.length; i++) {
+      if (selectedPages.contains(i + 1)) {
+        final img = pageImages[i];
+        if (img != null) {
+          pdf.addPage(
+            pw.Page(
+              build: (context) =>
+                  pw.Center(child: pw.Image(pw.MemoryImage(img.bytes))),
+            ),
+          );
+        }
       }
     }
+
+    final prefs = await SharedPreferences.getInstance();
+    String? folder = prefs.getString("save_location");
+
+    if (folder == null || folder.isEmpty) {
+      folder = "/storage/emulated/0/Download";
+    }
+
+    final directory = Directory(folder);
+    if (!directory.existsSync()) directory.createSync(recursive: true);
+
+    String originalName = pdfPath!.split('/').last;
+    String baseName = originalName.replaceAll(".pdf", "");
+    String fileName = "${baseName}_Split.pdf";
+
+    String outputPath = "${directory.path}/$fileName";
+    final file = File(outputPath);
+    await file.writeAsBytes(await pdf.save());
+
+    if (!mounted) return;
+
+    _showFlushbar("Selected pages saved as $fileName", bgColor: Colors.green);
+
+    List<String>? savedList = prefs.getStringList("recent_pdfs") ?? [];
+    Map<String, dynamic> pdfInfo = {
+      "name": fileName,
+      "path": outputPath,
+      "date": DateTime.now().toString(),
+    };
+    savedList.insert(0, jsonEncode(pdfInfo));
+    if (savedList.length > 5) savedList = savedList.sublist(0, 5);
+    await prefs.setStringList("recent_pdfs", savedList);
+
+    setState(() => selectedPages.clear());
   }
-
-  final prefs = await SharedPreferences.getInstance();
-  String? folder = prefs.getString("save_location");
-
-  if (folder == null || folder.isEmpty) {
-    folder = "/storage/emulated/0/Download";
-  }
-
-  final directory = Directory(folder);
-  if (!directory.existsSync()) directory.createSync(recursive: true);
-
-  String originalName = pdfPath!.split('/').last;
-  String baseName = originalName.replaceAll(".pdf", "");
-  String fileName = "${baseName}_Split.pdf";
-
-  String outputPath = "${directory.path}/$fileName";
-  final file = File(outputPath);
-  await file.writeAsBytes(await pdf.save());
-
-  if (!mounted) return;
-
- _showFlushbar("Selected pages saved as $fileName", bgColor: Colors.green);
-
-
-  await showPdfNotification("Saved at: $outputPath");
-
-  List<String>? savedList = prefs.getStringList("recent_pdfs") ?? [];
-  Map<String, dynamic> pdfInfo = {
-    "name": fileName,
-    "path": outputPath,
-    "date": DateTime.now().toString(),
-  };
-  savedList.insert(0, jsonEncode(pdfInfo));
-  if (savedList.length > 5) savedList = savedList.sublist(0, 5);
-  await prefs.setStringList("recent_pdfs", savedList);
-
-  setState(() => selectedPages.clear());
-}
-
 
   void openFullScreen(PdfPageImage img, int index) {
     Navigator.push(
@@ -208,10 +204,7 @@ class _PdfSplitScreenState extends State<PdfSplitScreen> {
           selectedPages.isEmpty
               ? "Split PDF"
               : "Selected: ${selectedPages.length}",
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
         ),
         actions: [
           if (selectedPages.isNotEmpty)

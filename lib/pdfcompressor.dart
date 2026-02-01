@@ -19,7 +19,8 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
   String? selectedPdfPath;
   double compression = 50;
   int? originalSize;
-  int? estimatedCompressedSize;
+  int? actualCompressedSize;
+  bool calculatingSize = false;
 
   late FlutterLocalNotificationsPlugin notificationsPlugin;
 
@@ -85,12 +86,13 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
       allowedExtensions: ['pdf'],
     );
     if (result != null) {
+      File f = File(result.files.single.path!);
       setState(() {
-        selectedPdfPath = result.files.single.path;
-        File f = File(selectedPdfPath!);
+        selectedPdfPath = f.path;
         originalSize = f.lengthSync();
-        estimatedCompressedSize = (originalSize! * compression / 100).toInt();
+        actualCompressedSize = null;
       });
+      _updateCompressedSize();
     }
   }
 
@@ -109,22 +111,12 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
     ).show(context);
   }
 
-  Future<void> compressPdf() async {
+  Future<void> _updateCompressedSize() async {
     if (selectedPdfPath == null) return;
-
-    File originalFile = File(selectedPdfPath!);
-    String originalName = originalFile.uri.pathSegments.last;
-    String baseName = originalName.replaceAll(".pdf", "");
-
-    String? folder =
-        (await SharedPreferences.getInstance()).getString("save_location") ??
-        "/storage/emulated/0/Download";
-
-    final directory = Directory(folder);
-    if (!directory.existsSync()) directory.createSync(recursive: true);
+    setState(() => calculatingSize = true);
 
     final document = await PdfDocument.openFile(selectedPdfPath!);
-    List<PdfPageImage?> pages = [];
+    List<int> bytes = [];
 
     for (int i = 1; i <= document.pagesCount; i++) {
       final page = await document.getPage(i);
@@ -133,12 +125,40 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
         height: (page.height * compression / 100).toDouble(),
         format: PdfPageImageFormat.jpeg,
       );
-      pages.add(img);
+      if (img != null) bytes.addAll(img.bytes);
       page.close();
     }
 
+    setState(() {
+      actualCompressedSize = bytes.length;
+      calculatingSize = false;
+    });
+  }
+
+  Future<void> compressPdf() async {
+    if (selectedPdfPath == null) return;
+
+    File originalFile = File(selectedPdfPath!);
+    String originalName = originalFile.uri.pathSegments.last;
+    String baseName = originalName.replaceAll(".pdf", "");
+
+    String folder =
+        (await SharedPreferences.getInstance()).getString("save_location") ??
+        "/storage/emulated/0/Download";
+
+    final directory = Directory(folder);
+    if (!directory.existsSync()) directory.createSync(recursive: true);
+
+    final document = await PdfDocument.openFile(selectedPdfPath!);
     final pdf = pw.Document();
-    for (var img in pages) {
+
+    for (int i = 1; i <= document.pagesCount; i++) {
+      final page = await document.getPage(i);
+      final img = await page.render(
+        width: (page.width * compression / 100).toDouble(),
+        height: (page.height * compression / 100).toDouble(),
+        format: PdfPageImageFormat.jpeg,
+      );
       if (img != null) {
         pdf.addPage(
           pw.Page(
@@ -147,9 +167,9 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
           ),
         );
       }
+      page.close();
     }
 
-    // Keep original name and append _compressed.pdf
     String fileName = "${baseName}_compressed.pdf";
     String outputPath = "$folder/$fileName";
 
@@ -158,13 +178,9 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
 
     if (!mounted) return;
 
-    // Show snackbar
     _showFlushbar("$fileName saved successfully!", bgColor: Colors.green);
-
-    // Show notification
     await showPdfNotification("Saved at: $outputPath");
 
-    // Add to recent PDFs
     final prefs = await SharedPreferences.getInstance();
     List<String>? savedList = prefs.getStringList("recent_pdfs") ?? [];
     Map<String, dynamic> pdfInfo = {
@@ -175,6 +191,12 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
     savedList.insert(0, jsonEncode(pdfInfo));
     if (savedList.length > 5) savedList = savedList.sublist(0, 5);
     await prefs.setStringList("recent_pdfs", savedList);
+
+    // Update actual compressed size after save
+    int size = await out.length();
+    setState(() {
+      actualCompressedSize = size;
+    });
   }
 
   String formatBytes(int? bytes) {
@@ -186,10 +208,6 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    estimatedCompressedSize = originalSize != null
-        ? (originalSize! * compression / 100).toInt()
-        : null;
-
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -197,7 +215,7 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
         backgroundColor: Colors.blue,
         title: const Text(
           "PDF Compressor",
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
         ),
       ),
       body: Padding(
@@ -219,26 +237,20 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
               ),
             ),
             const SizedBox(height: 40),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  "Original Size: ${formatBytes(originalSize)}",
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  "Compressed Size: ${formatBytes(estimatedCompressedSize)}",
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-              ],
+            Text(
+              "Original Size: ${formatBytes(originalSize)}",
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
+            const SizedBox(height: 20),
+            calculatingSize
+                ? const CircularProgressIndicator()
+                : Text(
+                    "Compressed Size: ${formatBytes(actualCompressedSize)}",
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
             const SizedBox(height: 20),
             Text(
               "Compression: ${compression.toInt()}%",
@@ -256,6 +268,9 @@ class _PdfCompressorScreenState extends State<PdfCompressorScreen> {
               onChanged: (value) {
                 setState(() {
                   compression = value;
+                  if (selectedPdfPath != null) {
+                    _updateCompressedSize();
+                  }
                 });
               },
             ),

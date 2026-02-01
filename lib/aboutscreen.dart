@@ -10,9 +10,9 @@ class AboutPage extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.blue,
         iconTheme: IconThemeData(color: Colors.white),
-        title: const Text(
+       title: Text(
           "About App",
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
         ),
         centerTitle: true,
       ),
